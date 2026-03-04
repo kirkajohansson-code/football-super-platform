@@ -1,0 +1,224 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ----------------------------------------------------------------------
+// ENUMS
+// ----------------------------------------------------------------------
+
+enum Role {
+  SUPER_ADMIN
+  CLUB_ADMIN
+  TEAM_STAFF
+  PLAYER
+  FAN
+}
+
+enum MatchStatus {
+  SCHEDULED
+  FIRST_HALF
+  HALF_TIME
+  SECOND_HALF
+  FINISHED
+  CANCELED
+}
+
+enum EventType {
+  MATCH_START
+  GOAL
+  ASSIST
+  YELLOW_CARD
+  RED_CARD
+  SUBSTITUTION
+  HALF_TIME
+  FULL_TIME
+}
+
+enum AttendanceStatus {
+  ATTENDING
+  ABSENT
+  UNKNOWN
+}
+
+enum PredictionPick {
+  HOME_WIN
+  DRAW
+  AWAY_WIN
+}
+
+// ----------------------------------------------------------------------
+// MODELS
+// ----------------------------------------------------------------------
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  passwordHash  String?
+  image         String?
+  role          Role      @default(FAN)
+  createdAt     DateTime  @default(now())
+
+  ownedClubs        Club[]             @relation("ClubOwner")
+  teamRoles         TeamMember[]
+  linkedPlayers     PlayerProfile[]    @relation("FanToPlayer")
+  messages          MatchMessage[]
+  predictions       Prediction[]
+  attendances       Attendance[]
+  uploadedMedia     MatchMedia[]
+}
+
+model Club {
+  id          String   @id @default(cuid())
+  name        String
+  logoUrl     String?
+  ownerId     String
+  owner       User     @relation("ClubOwner", fields: [ownerId], references: [id])
+  createdAt   DateTime @default(now())
+
+  teams       Team[]
+}
+
+model Team {
+  id          String   @id @default(cuid())
+  clubId      String
+  club        Club     @relation(fields: [clubId], references: [id])
+  name        String
+  ageGroup    String?
+
+  members     TeamMember[]
+  players     PlayerProfile[]
+  
+  homeMatches Match[] @relation("HomeMatches")
+  awayMatches Match[] @relation("AwayMatches")
+}
+
+model TeamMember {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  teamId      String
+  team        Team     @relation(fields: [teamId], references: [id])
+  role        Role
+  joinedAt    DateTime @default(now())
+
+  @@unique([userId, teamId])
+}
+
+model PlayerProfile {
+  id          String   @id @default(cuid())
+  teamId      String
+  team        Team     @relation(fields: [teamId], references: [id])
+  
+  firstName   String
+  lastName    String
+  shirtNumber Int?
+  avatarUrl   String?
+  
+  userId      String?  @unique
+  fanId       String?  
+  fanUser     User?    @relation("FanToPlayer", fields: [fanId], references: [id])
+
+  events      MatchEvent[]
+}
+
+model League {
+  id          String   @id @default(cuid())
+  name        String
+  isExternal  Boolean  @default(false)
+  externalId  String?  @unique
+  
+  matches     Match[]
+}
+
+model Match {
+  id          String      @id @default(cuid())
+  leagueId    String
+  league      League      @relation(fields: [leagueId], references: [id])
+  
+  homeTeamId  String?
+  homeTeam    Team?       @relation("HomeMatches", fields: [homeTeamId], references: [id])
+  homeScore   Int         @default(0)
+  
+  awayTeamId  String?
+  awayTeam    Team?       @relation("AwayMatches", fields: [awayTeamId], references: [id])
+  awayScore   Int         @default(0)
+  
+  externalHomeTeamName String?
+  externalAwayTeamName String?
+  
+  startTime   DateTime
+  status      MatchStatus @default(SCHEDULED)
+  externalId  String?     @unique
+
+  events      MatchEvent[]
+  messages    MatchMessage[]
+  media       MatchMedia[]
+  predictions Prediction[]
+  attendances Attendance[]
+}
+
+model MatchEvent {
+  id          String    @id @default(cuid())
+  matchId     String
+  match       Match     @relation(fields: [matchId], references: [id])
+  type        EventType
+  minute      Int?
+  
+  playerId    String?
+  player      PlayerProfile? @relation(fields: [playerId], references: [id])
+  
+  description String?
+  createdAt   DateTime  @default(now())
+}
+
+model Attendance {
+  id          String           @id @default(cuid())
+  userId      String
+  user        User             @relation(fields: [userId], references: [id])
+  matchId     String
+  match       Match            @relation(fields: [matchId], references: [id])
+  status      AttendanceStatus @default(UNKNOWN)
+  reason      String?
+
+  @@unique([userId, matchId])
+}
+
+model MatchMessage {
+  id          String   @id @default(cuid())
+  matchId     String
+  match       Match    @relation(fields: [matchId], references: [id])
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  text        String
+  createdAt   DateTime @default(now())
+}
+
+model MatchMedia {
+  id          String   @id @default(cuid())
+  matchId     String
+  match       Match    @relation(fields: [matchId], references: [id])
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  url         String
+  createdAt   DateTime @default(now())
+}
+
+model Prediction {
+  id           String         @id @default(cuid())
+  userId       String
+  user         User           @relation(fields: [userId], references: [id])
+  matchId      String
+  match        Match          @relation(fields: [matchId], references: [id])
+  pick         PredictionPick
+  exactScoreH  Int?
+  exactScoreA  Int?
+  pointsEarned Int?
+
+  @@unique([userId, matchId])
+}
